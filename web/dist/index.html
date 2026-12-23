@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Документация эмулятора процессора фон Неймана: архитектура, команды, ассемблер и пошаговое выполнение."><title>CPU — Архитектура и документация</title><link rel="stylesheet" href="style.css"></head>
+<body><div class="progress" id="progress"></div><aside id="sidebar"><a class="brand" href="#top"><span class="chip">⌘</span> CPU<span class="brand-label">/ docs</span></a><div class="edition">ФОН НЕЙМАНА · ВАРИАНТ 01</div><label class="search"><span>⌕</span><input id="search" type="search" placeholder="Найти раздел…" aria-label="Поиск раздела"><kbd>/</kbd></label><p class="nav-label">ДОКУМЕНТАЦИЯ</p><nav><a href="#демонстрация"><span>▶</span>Живая демонстрация</a><a href="#обзор-архитектуры"><span>01</span>Обзор архитектуры</a><a href="#формат-машинной-команды"><span>02</span>Формат машинной команды</a><a href="#система-команд-isa"><span>03</span>Система команд (ISA)</a><a href="#режимы-адресации"><span>04</span>Режимы адресации</a><a href="#регистровая-модель-процессора"><span>05</span>Регистровая модель процессора</a><a href="#регистр-флагов-flags"><span>06</span>Регистр флагов (FLAGS)</a><a href="#организация-памяти-озу"><span>07</span>Организация памяти (ОЗУ)</a><a href="#микроархитектура-и-цикл-такта"><span>08</span>Микроархитектура и цикл такта</a><a href="#кросс-ассемблер"><span>09</span>Кросс-ассемблер</a><a href="#примеры-встроенных-программ"><span>10</span>Примеры встроенных программ</a><a href="#графический-интерфейс-gui"><span>11</span>Графический интерфейс (GUI)</a><a href="#установка-и-запуск"><span>12</span>Установка и запуск</a><a href="#структура-проекта"><span>13</span>Структура проекта</a></nav><p id="no-results" hidden>Разделы не найдены</p><a class="sidebar-footer" href="README.md" download>↓ Скачать README <span>Markdown</span></a></aside>
+<div class="page"><header><div class="crumb">Документация <span>/</span> Архитектура процессора</div><div class="header-right"><a href="snake.html" style="font-size:12px">Змейка ↗</a><span class="status">● Python 3.8+</span><button id="menu" aria-label="Открыть меню" aria-expanded="false">☰</button></div></header><main id="top"><div class="hero"><div class="eyebrow"><span></span> ВНУТРИ ПРОЦЕССОРА</div><h1>От строки кода<br>до <em>машинной команды.</em></h1><p class="lead">Как устроен учебный процессор фон Неймана.<br>Архитектура, ассемблер и выполнение — шаг за шагом.</p><div class="hero-actions"><a class="primary" href="#установка-и-запуск">Начать работу <span>↗</span></a><a href="#система-команд-isa">Изучить команды <span>→</span></a></div><div class="specs"><div><b>16<span> бит</span></b><small>Разрядность данных</small></div><div><b>24<span> бита</span></b><small>Машинная команда</small></div><div><b>8<span> регистров</span></b><small>R0–R7</small></div><div><b>12<span> команд</span></b><small>Система инструкций</small></div></div></div>
+<div class="explorer"><div class="explorer-title"><div><span class="eyebrow">ИНТЕРАКТИВНАЯ СХЕМА</span><h2>Одна команда. Три поля.</h2></div><span class="word" id="word">0x05000A</span></div><div class="bits"><div><small>23 — 18</small><b>OPCODE</b><code id="opcode-bits">000001</code><span>6 бит · операция</span></div><div><small>17 — 16</small><b>MODE</b><code id="mode-bits">01</code><span>2 бита · адресация</span></div><div><small>15 — 0</small><b>OPERAND</b><code id="operand-bits">0000000000001010</code><span>16 бит · операнд</span></div></div><div class="explorer-controls"><label>Команда <select id="opcode"><option value="1">LDA</option><option value="2">STA</option><option value="3">ADD</option><option value="4">ADC</option><option value="5">SUB</option><option value="6">IMUL</option><option value="7">SAR</option><option value="8">CMP</option><option value="9">JMP</option><option value="10">JZ</option><option value="11">JNZ</option><option value="0">HLT</option></select></label><label>Адресация <select id="mode"><option value="1">Непосредственная</option><option value="0">Регистровая</option><option value="2">Прямая</option><option value="3">Косвенно-регистровая</option></select></label><label>Операнд <input id="operand" type="number" min="-32768" max="65535" value="10"></label></div><p id="instruction" aria-live="polite">LDA 10 — загрузить число 10 в аккумулятор.</p></div>
+<article><section id="демонстрация"><h2>Запустите процессор в браузере</h2><p>Тот же процессор, что и в настольном GUI: редактируйте ассемблер, выполняйте микрошаги и наблюдайте за памятью.</p><p><a href="emulator.html" target="_blank" rel="noopener">Открыть демонстрацию на отдельной странице ↗</a></p><iframe class="emulator-frame" src="emulator.html" title="Интерактивный эмулятор процессора" loading="lazy"></iframe></section><section id="обзор-архитектуры"><h2>Обзор архитектуры</h2>
+<ul>
+<li><strong>Тип архитектуры</strong>: Одноадресный процессор с аккумулятором и архитектурой Фон-Неймана (единая память для команд и данных).</li>
+<li><strong>Разрядность данных</strong>: 16 бит со знаком (дополнительный код: от <code>-32768</code> до <code>+32767</code>). Поддерживается 32-битная длинная арифметика для умножения и сложения с переносом.</li>
+<li><strong>Разрядность машинной команды</strong>: 24 бита (3 байта).</li>
+<li><strong>Объем адресуемой памяти</strong>: 2048 слов (по умолчанию).</li>
+<li><strong>Число регистров общего назначения (РОН)</strong>: 8 регистров по 16 бит (<code>R0</code>–<code>R7</code>).</li>
+</ul>
+</section><section id="формат-машинной-команды"><h2>Формат машинной команды</h2>
+<p>Каждая инструкция кодируется 24-битным словом, разбитым на три логических поля:</p>
+<pre><code> 23       18 17    16 15                                           0
++-----------+--------+---------------------------------------------+
+|  OPCODE   |  MODE  |                   OPERAND                   |
+|  (6 бит)  | (2бит) |                  (16 бит)                   |
++-----------+--------+---------------------------------------------+
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Поле</th>
+<th style="text-align: center;">Биты</th>
+<th style="text-align: left;">Назначение</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>OPCODE</strong></td>
+<td style="text-align: center;"><code>23..18</code></td>
+<td style="text-align: left;">Код операции (до 64 различных инструкций, используется 12)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>MODE</strong></td>
+<td style="text-align: center;"><code>17..16</code></td>
+<td style="text-align: left;">Режим адресации операнда (4 режима)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>OPERAND</strong></td>
+<td style="text-align: center;"><code>15..0</code></td>
+<td style="text-align: left;">Числовая константа, адрес ячейки ОЗУ или индекс регистра</td>
+</tr>
+</tbody>
+</table>
+<p>Формула упаковки слова:</p>
+<pre><code class="language-python">word = ((opcode &amp; 0x3F) &lt;&lt; 18) | ((mode &amp; 0x03) &lt;&lt; 16) | (operand &amp; 0xFFFF)
+</code></pre>
+</section><section id="система-команд-isa"><h2>Система команд (ISA)</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Мнемоника</th>
+<th style="text-align: center;">Код (HEX)</th>
+<th style="text-align: left;">Действие</th>
+<th style="text-align: center;">Изменяемые флаги</th>
+<th style="text-align: left;">Описание</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>HLT</code></td>
+<td style="text-align: center;"><code>0x00</code></td>
+<td style="text-align: left;">Останов CPU</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: left;">Завершение работы процессора</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>LDA</code></td>
+<td style="text-align: center;"><code>0x01</code></td>
+<td style="text-align: left;"><code>ACC = op</code></td>
+<td style="text-align: center;">ZF, SF</td>
+<td style="text-align: left;">Загрузка операнда в аккумулятор <code>R0</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>STA</code></td>
+<td style="text-align: center;"><code>0x02</code></td>
+<td style="text-align: left;"><code>dest = ACC</code></td>
+<td style="text-align: center;">—</td>
+<td style="text-align: left;">Сохранение аккумулятора в регистр/память</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>ADD</code></td>
+<td style="text-align: center;"><code>0x03</code></td>
+<td style="text-align: left;"><code>ACC = ACC + op</code></td>
+<td style="text-align: center;">ZF, SF, CF, OF</td>
+<td style="text-align: left;">Сложение без переноса</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>ADC</code></td>
+<td style="text-align: center;"><code>0x04</code></td>
+<td style="text-align: left;"><code>ACC = ACC + op + CF</code></td>
+<td style="text-align: center;">ZF, SF, CF, OF</td>
+<td style="text-align: left;">Длинное сложение с учетом входного переноса <code>CF</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SUB</code></td>
+<td style="text-align: center;"><code>0x05</code></td>
+<td style="text-align: left;"><code>ACC = ACC - op</code></td>
+<td style="text-align: center;">ZF, SF, CF, OF</td>
+<td style="text-align: left;">Вычитание операнда из аккумулятора</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>IMUL</code></td>
+<td style="text-align: center;"><code>0x06</code></td>
+<td style="text-align: left;"><code>R1:ACC = ACC * op</code></td>
+<td style="text-align: center;">ZF, SF, CF, OF</td>
+<td style="text-align: left;">Знаковое 32-битное умножение (<code>R0</code> — мл. 16 бит, <code>R1</code> — ст. 16 бит)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SAR</code></td>
+<td style="text-align: center;"><code>0x07</code></td>
+<td style="text-align: left;"><code>ACC = ACC &gt;&gt; op</code></td>
+<td style="text-align: center;">ZF, SF, CF</td>
+<td style="text-align: left;">Арифметический сдвиг вправо с сохранением знака</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>CMP</code></td>
+<td style="text-align: center;"><code>0x08</code></td>
+<td style="text-align: left;"><code>ACC - op</code></td>
+<td style="text-align: center;">ZF, SF, CF, OF</td>
+<td style="text-align: left;">Сравнение (вычитание без сохранения результата)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>JMP</code></td>
+<td style="text-align: center;"><code>0x09</code></td>
+<td style="text-align: left;"><code>PC = op</code></td>
+<td style="text-align: center;">—</td>
+<td style="text-align: left;">Безусловный переход по адресу</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>JZ</code></td>
+<td style="text-align: center;"><code>0x0A</code></td>
+<td style="text-align: left;"><code>if (ZF == 1) PC = op</code></td>
+<td style="text-align: center;">—</td>
+<td style="text-align: left;">Переход, если результат равен 0 (Zero)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>JNZ</code></td>
+<td style="text-align: center;"><code>0x0B</code></td>
+<td style="text-align: left;"><code>if (ZF == 0) PC = op</code></td>
+<td style="text-align: center;">—</td>
+<td style="text-align: left;">Переход, если результат не равен 0 (Not Zero)</td>
+</tr>
+</tbody>
+</table>
+</section><section id="режимы-адресации"><h2>Режимы адресации</h2>
+<p>Процессор поддерживает 4 режима адресации, задаваемых полем <code>MODE</code> (<code>биты 17..16</code>):</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Режим</th>
+<th style="text-align: center;">Битовый код</th>
+<th style="text-align: left;">Название</th>
+<th style="text-align: left;">Синтаксис</th>
+<th style="text-align: left;">Описание</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>REG</code></td>
+<td style="text-align: center;"><code>00b</code> (<code>0</code>)</td>
+<td style="text-align: left;">Регистровая</td>
+<td style="text-align: left;"><code>Rn</code> / <code>ACC</code> / <code>EXT</code> / <code>CNT</code></td>
+<td style="text-align: left;">Операнд находится в регистре общего назначения <code>Rn</code> (<code>n = 0..7</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>IMM</code></td>
+<td style="text-align: center;"><code>01b</code> (<code>1</code>)</td>
+<td style="text-align: left;">Непосредственная</td>
+<td style="text-align: left;"><code>10</code>, <code>-5</code>, <code>0x0401</code>, <code>LABEL</code></td>
+<td style="text-align: left;">Операнд содержится непосредственно в младших 16 битах команды</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>DIR</code></td>
+<td style="text-align: center;"><code>10b</code> (<code>2</code>)</td>
+<td style="text-align: left;">Прямая абсолютная</td>
+<td style="text-align: left;"><code>[0x0400]</code>, <code>[ADDR]</code></td>
+<td style="text-align: left;">Операнд находится в ячейке ОЗУ по адресу <code>operand</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>IND_REG</code></td>
+<td style="text-align: center;"><code>11b</code> (<code>3</code>)</td>
+<td style="text-align: left;">Косвенно-регистровая</td>
+<td style="text-align: left;"><code>[Rn]</code>, <code>[R2]</code></td>
+<td style="text-align: left;">Адрес операнда в ОЗУ хранится в регистре <code>Rn</code></td>
+</tr>
+</tbody>
+</table>
+</section><section id="регистровая-модель-процессора"><h2>Регистровая модель процессора</h2>
+<p>Процессор содержит 8 16-битных регистров общего назначения (РОН) со специальными соглашениями об использовании:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Регистр</th>
+<th style="text-align: left;">Псевдоним</th>
+<th style="text-align: left;">Назначение</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><code>R0</code></strong></td>
+<td style="text-align: left;"><code>ACC</code></td>
+<td style="text-align: left;"><strong>Аккумулятор</strong> — основной рабочий регистр для всех операций АЛУ</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>R1</code></strong></td>
+<td style="text-align: left;"><code>EXT</code></td>
+<td style="text-align: left;"><strong>Расширение аккумулятора</strong> — старшие 16 бит при умножении <code>IMUL</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>R2</code></strong></td>
+<td style="text-align: left;"><code>PTR1</code></td>
+<td style="text-align: left;">Регистр-указатель 1 (адрес текущего элемента массива A)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>R3</code></strong></td>
+<td style="text-align: left;"><code>PTR2</code></td>
+<td style="text-align: left;">Регистр-указатель 2 (адрес текущего элемента массива B)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>R4</code></strong></td>
+<td style="text-align: left;"><code>TMP</code></td>
+<td style="text-align: left;">Временный регистр промежуточных данных</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>R5</code></strong></td>
+<td style="text-align: left;"><code>CNT</code></td>
+<td style="text-align: left;"><strong>Счетчик цикла</strong> (уменьшается на каждой итерации)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>R6</code></strong></td>
+<td style="text-align: left;"><code>RES_L</code></td>
+<td style="text-align: left;">Младшее 16-битное слово результата / частичная сумма</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><code>R7</code></strong></td>
+<td style="text-align: left;"><code>RES_H</code></td>
+<td style="text-align: left;">Старшее 16-битное слово результата (при 32-битных вычислениях)</td>
+</tr>
+</tbody>
+</table>
+<p>Кроме того, процессор имеет специальные аппаратные регистры:
+- <strong><code>PC</code></strong> (<em>Program Counter</em>, 16 бит) — счетчик команд, указывает на адрес следующей инструкции в ОЗУ.
+- <strong><code>IR</code></strong> (<em>Instruction Register</em>, 24 бита) — регистр текущей выполняемой команды.</p>
+</section><section id="регистр-флагов-flags"><h2>Регистр флагов (FLAGS)</h2>
+<p>Арифметико-логическое устройство (АЛУ) формирует 4 статусных флага:</p>
+<ol>
+<li><strong><code>ZF</code> (Zero Flag)</strong>: равен <code>1</code>, если 16-битный результат операции равен <code>0</code>.</li>
+<li><strong><code>SF</code> (Sign Flag)</strong>: равен <code>1</code>, если старший бит результата равен <code>1</code> (отрицательное число).</li>
+<li><strong><code>CF</code> (Carry Flag)</strong>:</li>
+<li>При <code>ADD</code>/<code>ADC</code> — перенос из 15-го бита (беззнаковое переполнение).</li>
+<li>При <code>SUB</code>/<code>CMP</code> — заем (если уменьшаемое меньше вычитаемого).</li>
+<li>При <code>IMUL</code> — равен <code>OF</code>.</li>
+<li>При <code>SAR</code> — значение последнего выдвинутого бита.</li>
+<li><strong><code>OF</code> (Overflow Flag)</strong>: знаковое переполнение (переход через допустимый диапазон <code>[-32768, 32767]</code>).</li>
+</ol>
+</section><section id="организация-памяти-озу"><h2>Организация памяти (ОЗУ)</h2>
+<p>Память организована по архитектуре Фон-Неймана: команды и данные находятся в едином адресном пространстве.</p>
+<h3 id="карта-памяти-для-типовых-программ">Карта памяти для типовых программ:</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Диапазон адресов</th>
+<th style="text-align: left;">Назначение</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>0x0000 .. 0x003F</code></td>
+<td style="text-align: left;">Область исполняемого машинного кода (программа)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>0x0400</code></td>
+<td style="text-align: left;">Длина массива A (N)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>0x0401 .. 0x040A</code></td>
+<td style="text-align: left;">Элементы массива A (10 16-битных знаковых чисел)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>0x0410</code></td>
+<td style="text-align: left;">Длина массива B (N)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>0x0411 .. 0x041A</code></td>
+<td style="text-align: left;">Элементы массива B (10 16-битных знаковых чисел)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>0x0420</code></td>
+<td style="text-align: left;">Младшие 16 бит итогового результата (<code>RES_L</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>0x0421</code></td>
+<td style="text-align: left;">Старшие 16 бит итогового результата (<code>RES_H</code>, при 32-битной свертке)</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Примечание к массивам</strong>: по соглашению, в нулевой ячейке массива хранится количество элементов N, а сами данные следуют с адреса <code>base_addr + 1</code>.</p>
+</blockquote>
+</section><section id="микроархитектура-и-цикл-такта"><h2>Микроархитектура и цикл такта</h2>
+<p>В <code>emulator_gui.py</code> реализована конечная машина состояний (FSM) с тремя микростадиями выполнения команды:</p>
+<div class="pipeline"><span>01 <b>FETCH</b><small>Выборка команды</small></span><i>→</i><span>02 <b>DECODE</b><small>Разбор операнда</small></span><i>→</i><span>03 <b>EXECUTE</b><small>Выполнение операции</small></span></div>
+
+<ol>
+<li><strong><code>FETCH</code> (Выборка)</strong>:</li>
+<li>Из ячейки памяти по адресу <code>PC</code> считывается 24-битное слово в регистр <code>IR</code>.</li>
+<li>Процессор подготавливается к этапу декодирования.</li>
+<li><strong><code>DECODE</code> (Декодирование)</strong>:</li>
+<li>Из <code>IR</code> извлекаются поля <code>OPCODE</code>, <code>MODE</code>, <code>OPERAND</code>.</li>
+<li>В зависимости от режима адресации разрешается эффективный операнд (чтение из РОН, непосредственное значение или чтение из ОЗУ по прямому/косвенному адресу).</li>
+<li><strong><code>EXECUTE</code> (Исполнение)</strong>:</li>
+<li>АЛУ производит арифметическое или логическое действие.</li>
+<li>Обновляются регистры <code>ACC</code>/<code>EXT</code>, ячейки ОЗУ или флаги <code>FLAGS</code>.</li>
+<li>Вычисляется следующий адрес <code>PC</code> (обычный инкремент <code>PC + 1</code> либо целевой адрес при переходах <code>JMP</code>/<code>JZ</code>/<code>JNZ</code>).</li>
+</ol>
+</section><section id="кросс-ассемблер"><h2>Кросс-ассемблер</h2>
+<p>Класс <code>Assembler</code> выполняет двухпроходную трансляцию текста программы в машинный код:</p>
+<ul>
+<li><strong>Проход 1</strong>: Очистка от комментариев (поддерживаются <code>;</code> и <code>//</code>), выделение меток вида <code>LABEL:</code>, составление таблицы адресов символических меток.</li>
+<li><strong>Проход 2</strong>: Парсинг мнемоник и операндов, разрешение меток в адреса перехода, упаковка в 24-битные бинарные слова и привязка адресов ОЗУ к номерам строк исходного кода (для визуальной подсветки в GUI).</li>
+</ul>
+<p>Поддерживаются псевдонимы регистров: <code>ACC</code> (<code>R0</code>), <code>EXT</code> (<code>R1</code>), <code>CNT</code> (<code>R5</code>).</p>
+</section><section id="примеры-встроенных-программ"><h2>Примеры встроенных программ</h2>
+<h3 id="задание-1-сумма-элементов-массива">Задание 1: Сумма элементов массива</h3>
+<p>Вычисление суммы 10 знаковых чисел массива, расположенного по адресу <code>0x0400</code>, с сохранением суммы в <code>0x0420</code>:</p>
+<pre><code class="language-assembly">    LDA [0x0400]    ; Загружаем размер массива N = 10
+    STA CNT         ; CNT (R5) = счетчик цикла
+    LDA 0x0401      ; Адрес первого элемента
+    STA R2          ; R2 = указатель на текущий элемент
+    LDA 0
+    STA R6          ; R6 = накопленная сумма
+
+LOOP_SUM:
+    LDA R6
+    ADD [R2]        ; Косвенно-регистровая адресация: ACC = ACC + ОЗУ[R2]
+    STA R6
+
+    LDA R2          ; Инкремент указателя
+    ADD 1
+    STA R2
+
+    LDA CNT         ; Декремент счетчика цикла
+    SUB 1
+    STA CNT
+    JNZ LOOP_SUM    ; Переход в начало цикла, пока CNT != 0
+
+    LDA R6
+    STA [0x0420]    ; Запись результата в ОЗУ[0x0420]
+    HLT
+</code></pre>
+<h3 id="задание-2-свертка-двух-массивов-32-битная-арифметика">Задание 2: Свертка двух массивов (32-битная арифметика)</h3>
+<p>Вычисление скалярного произведения векторов $A$ и $B$ размерностью 10 с накоплением в 32-битный аккумулятор:</p>
+<div class="formula">Result₃₂ = Σ A[i] × B[i]</div>
+
+<pre><code class="language-assembly">    LDA [0x0400]    ; N = 10
+    STA CNT         ; Счетчик цикла
+    LDA 0x0401
+    STA R2          ; Указатель на массив A
+    LDA 0x0411
+    STA R3          ; Указатель на массив B
+    LDA 0
+    STA R6          ; Младшее слово 32-битной суммы (Sum_Low)
+    STA R7          ; Старшее слово 32-битной суммы (Sum_High)
+
+LOOP_CONV:
+    LDA [R2]        ; ACC = A[i]
+    IMUL [R3]       ; R1:ACC = A[i] * B[i] (знаковое 32-битное умножение)
+
+    ADD R6          ; Сложение младших 16 бит (формируется флаг переноса CF)
+    STA R6
+    LDA EXT         ; Загрузка старших 16 бит произведения из R1
+    ADC R7          ; Сложение старших 16 бит с учетом флага переноса CF
+    STA R7
+
+    LDA R2
+    ADD 1
+    STA R2
+    LDA R3
+    ADD 1
+    STA R3
+
+    LDA CNT
+    SUB 1
+    STA CNT
+    JNZ LOOP_CONV
+
+    LDA R6
+    STA [0x0420]    ; Младшие 16 бит результата
+    LDA R7
+    STA [0x0421]    ; Старшие 16 бит результата
+    HLT
+</code></pre>
+</section><section id="графический-интерфейс-gui"><h2>Графический интерфейс (GUI)</h2>
+<p>Файл <a href="emulator_gui.py">emulator_gui.py</a> запускает интерактивную графическую среду с трехколоночным представлением:</p>
+<ol>
+<li><strong>Левая колонка — Текстовый редактор ассемблера</strong>:</li>
+<li>Полнофункциональный редактор кода с возможностью редактирования и повторного ассемблирования.</li>
+<li>Динамическая желтая подсветка текущей выполняемой строки ассемблера.</li>
+<li><strong>Центральная колонка — Состояние процессора</strong>:</li>
+<li><strong>Индикатор микростадии</strong>: наглядное переключение плиток <code>FETCH</code>, <code>DECODE</code>, <code>EXECUTE</code> (желтый — активная, серый — ожидание, красный — останов).</li>
+<li><strong>Дешифратор команд (IR)</strong>: детализация 24-битного кода (HEX, мнемоника, биты <code>OPCODE</code>, <code>MODE</code>, <code>OPERAND</code>).</li>
+<li><strong>Счетчик команд (PC)</strong> и счетчик выполненных тактов/команд.</li>
+<li><strong>Флаги процессора</strong>: цветовая индикация <code>ZF</code>, <code>SF</code>, <code>CF</code>, <code>OF</code> (зеленый при <code>1</code>).</li>
+<li><strong>Таблица регистров РОН</strong>: актуальные значения <code>R0</code>–<code>R7</code> в HEX и знаковом десятичном форматах.</li>
+<li>Строка вычисления итогового 16- и 32-битного результата в ОЗУ.</li>
+<li><strong>Правая колонка — Карта оперативной памяти</strong>:</li>
+<li><strong>Таблица кода (0x0000..)</strong>: адреса, машинный код и дизассемблер с зеленой подсветкой текущего <code>PC</code>.</li>
+<li><strong>Таблица данных (0x0400..)</strong>: визуализация массивов $A$ и $B$, подсветка ячеек, на которые указывают регистры <code>R2</code> и <code>R3</code>, а также ячеек результатов <code>0x0420..0x0421</code>.</li>
+</ol>
+<h3 id="режимы-управления-в-gui">Режимы управления в GUI:</h3>
+<ul>
+<li><strong>«1 Стадия (Микрошаг)»</strong> — выполнение ровно одной микрооперации (<code>FETCH</code> → <code>DECODE</code> → <code>EXECUTE</code>).</li>
+<li><strong>«1 Шаг (Команда)»</strong> — выполнение полного цикла одной команды до следующего <code>FETCH</code>.</li>
+<li><strong>«Запуск (Вся программа)»</strong> — непрерывное исполнение до команды <code>HLT</code> с плавной пошаговой анимацией или в пакетном режиме.</li>
+<li><strong>Кнопки пресетов</strong> — мгновенная загрузка исходного кода и данных для Задания 1 или Задания 2.</li>
+</ul>
+</section><section id="установка-и-запуск"><h2>Установка и запуск</h2>
+<h3 id="требования">Требования</h3>
+<ul>
+<li>Python версии <strong>3.8</strong> или выше.</li>
+<li>Стандартный пакет <code>tkinter</code> (входит в стандартную поставку Python большинства ОС; в Linux Ubuntu/Debian: <code>sudo apt install python3-tk</code>).</li>
+</ul>
+<h3 id="запуск-консольной-версии-прогон-тестов">Запуск консольной версии (прогон тестов)</h3>
+<pre><code class="language-bash">python3 main.py
+</code></pre>
+<p>Выведет в терминал результаты выполнения программ Задания 1 (сумма) и Задания 2 (свертка), валидацию относительно Python-расчетов, а также финальный дамп регистров и флагов.</p>
+<h3 id="запуск-графического-эмулятора">Запуск графического эмулятора</h3>
+<pre><code class="language-bash">python3 emulator_gui.py
+</code></pre>
+</section><section id="структура-проекта"><h2>Структура проекта</h2>
+<pre><code class="language-text">CPU/
+├── main.py            # Консольное ядро CPU, АЛУ, память, ассемблер и автотесты
+├── emulator_gui.py    # Графический интерфейс на Tkinter с микростадиями и визуализацией
+└── README.md          # Полная техническая документация проекта
+</code></pre></section></article><footer><span class="brand">CPU / docs</span><span>Построено на основе README проекта · Вариант 1</span><a href="#top">Наверх ↑</a></footer></main></div><div id="toast" role="status"></div><script src="app.js"></script></body></html>

@@ -1,0 +1,23 @@
+# Python environment and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local data and service configuration
+web/data/
+.openai/
+.agents/
+.codex/
+.aws/
+.env
+.env.*
+!.env.example
+
+# Editor and office temporary files
+.idea/
+.vscode/
+.~lock.*
+~$*
+*.tmp
